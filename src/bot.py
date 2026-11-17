@@ -444,17 +444,20 @@ class Bot:
             
             Logger.info("Stashing items")
             prev_loc = self._curr_loc
-            self._curr_loc, result_items = self._town_manager.stash(self._curr_loc, items=items)
-            sell_items = any([item.sell for item in result_items]) if result_items else None
-            #Acquire mutex to prevent controller from killing thread during transmutes
-            self._stash_mutex.acquire() 
-            Logger.info("Running transmutes")
-            self._transmute.run_transmutes(force=False)
-            common.close()
-            self._stash_mutex.release()
-            if not self._curr_loc:
-                return self.trigger_or_stop("end_game", failed=True)
-            self._picked_up_items = False 
+            stash_loc, result_items = self._town_manager.stash(self._curr_loc, items=items)
+            if not stash_loc:
+                Logger.warning("Could not stash items. Skipping transmutes and continuing.")
+                self._curr_loc = prev_loc
+            else:
+                self._curr_loc = stash_loc
+                sell_items = any([item.sell for item in result_items]) if result_items else None
+                #Acquire mutex to prevent controller from killing thread during transmutes
+                self._stash_mutex.acquire()
+                Logger.info("Running transmutes")
+                self._transmute.run_transmutes(force=False)
+                common.close()
+                self._stash_mutex.release()
+                self._picked_up_items = False
 
         # Check if we are out of tps or need repairing
         need_repair = is_visible(ScreenObjects.NeedRepair)
