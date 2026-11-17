@@ -20,13 +20,15 @@ def test_bot_start_time_window(current_time: time, expected: bool):
     assert is_bot_start_time_allowed(current_time) is expected
 
 
-def test_bot_exits_after_game_when_start_window_is_closed(monkeypatch, capsys):
+@pytest.mark.parametrize("initially_paused", [False, True])
+def test_bot_waits_until_start_window_opens_after_game(monkeypatch, capsys, initially_paused: bool):
     import bot as bot_module
 
-    class ExitRequested(Exception):
-        pass
-
-    now = datetime(2026, 11, 13, 23, 0)
+    times = iter((
+        datetime(2026, 11, 13, 23, 0),
+        datetime(2026, 11, 14, 6, 59),
+        datetime(2026, 11, 14, 7, 0),
+    ))
     config = SimpleNamespace(
         general={
             "info_screenshots": False,
@@ -36,17 +38,15 @@ def test_bot_exits_after_game_when_start_window_is_closed(monkeypatch, capsys):
         }
     )
     monkeypatch.setattr(bot_module, "Config", lambda: config)
-    monkeypatch.setattr(bot_module, "datetime", SimpleNamespace(now=lambda: now))
-    monkeypatch.setattr(bot_module, "is_bot_start_time_allowed", lambda _: False)
+    monkeypatch.setattr(bot_module, "datetime", SimpleNamespace(now=lambda: next(times)))
     monkeypatch.setattr(bot_module, "view", SimpleNamespace(save_and_exit=lambda: True))
     monkeypatch.setattr(bot_module, "set_pause_state", lambda _: None)
     monkeypatch.setattr(bot_module, "restore_d2r_window_visibility", Mock())
+    set_always_on_top = Mock()
+    monkeypatch.setattr(bot_module, "set_d2r_always_on_top", set_always_on_top)
+    sleep = Mock()
+    monkeypatch.setattr(bot_module.time, "sleep", sleep)
     monkeypatch.setattr(bot_module.Logger, "info", lambda _: None)
-
-    def exit_process(exit_code: int):
-        raise ExitRequested(exit_code)
-
-    monkeypatch.setattr(bot_module.os, "_exit", exit_process)
 
     bot = bot_module.Bot.__new__(bot_module.Bot)
     bot._game_stats = Mock()
@@ -56,16 +56,104 @@ def test_bot_exits_after_game_when_start_window_is_closed(monkeypatch, capsys):
     bot._do_runs_reset = {"run": True}
     bot._timer = bot_module.time.time()
     bot._messenger = SimpleNamespace(enabled=False)
+    bot._stopping = False
+    bot._pausing = initially_paused
+    bot.toggle_pause = Mock(side_effect=lambda: setattr(bot, "_pausing", not bot._pausing))
     bot.trigger_or_stop = Mock()
 
-    with pytest.raises(ExitRequested) as exit_request:
-        bot.on_end_game()
+    bot.on_end_game()
 
-    assert exit_request.value.args == (0,)
     bot._game_stats.log_end_game.assert_called_once_with(failed=False)
-    bot.trigger_or_stop.assert_not_called()
+    assert bot._pausing is False
+    assert bot.toggle_pause.call_count == (1 if initially_paused else 2)
+    bot.trigger_or_stop.assert_called_once_with("init")
     bot_module.restore_d2r_window_visibility.assert_called_once_with()
-    assert "Bot stopping after this game" in capsys.readouterr().out
+    set_always_on_top.assert_called_once_with()
+    sleep.assert_called_once_with(60)
+    output = capsys.readouterr().out
+    assert "Bot paused after this game" in output
+    assert "Resuming bot" in output
+
+
+def test_f11_does_not_exit_app_when_start_window_is_closed(monkeypatch):
+    import main as main_module
+
+    now = datetime(2026, 11, 13, 23, 0)
+    monkeypatch.setattr(main_module, "datetime", SimpleNamespace(now=lambda: now))
+    monkeypatch.setattr(main_module, "is_bot_start_time_allowed", lambda _: False)
+    report_restriction = Mock()
+    monkeypatch.setattr(main_module, "report_start_time_restriction", report_restriction)
+    exit_app = Mock()
+    monkeypatch.setattr(main_module, "on_exit", exit_app)
+    schedule_start = Mock()
+    monkeypatch.setattr(main_module, "schedule_bot_start", schedule_start)
+    game = SimpleNamespace(is_running=False, start=Mock())
+    controllers = SimpleNamespace(game=game, debugger=SimpleNamespace(stop=Mock()))
+
+    main_module.start_or_pause_bot(controllers)
+
+    report_restriction.assert_called_once_with(now)
+    schedule_start.assert_called_once_with(controllers)
+    exit_app.assert_not_called()
+    game.start.assert_not_called()
+
+
+def test_scheduled_f11_starts_bot_when_window_opens(monkeypatch):
+    import main as main_module
+
+    times = iter((
+        datetime(2026, 11, 13, 23, 0),
+        datetime(2026, 11, 14, 7, 0),
+    ))
+    monkeypatch.setattr(main_module, "datetime", SimpleNamespace(now=lambda: next(times)))
+    sleep = Mock()
+    monkeypatch.setattr(main_module.time, "sleep", sleep)
+    start_detecting_window = Mock()
+    monkeypatch.setattr(main_module.screen, "start_detecting_window", start_detecting_window)
+
+    game = SimpleNamespace(is_running=False)
+    game.start = Mock(side_effect=lambda: setattr(game, "is_running", True))
+    debugger = SimpleNamespace(stop=Mock())
+    controllers = main_module.Controllers(game, debugger)
+
+    main_module.wait_and_start_bot(controllers)
+
+    sleep.assert_called_once_with(60)
+    debugger.stop.assert_called_once_with()
+    start_detecting_window.assert_called_once_with()
+    game.start.assert_called_once_with()
+    assert controllers.start_wait_thread is None
+
+
+def test_app_boot_is_not_restricted_by_start_window(monkeypatch):
+    import main as main_module
+
+    advanced_options = {
+        "logg_lvl": "info",
+        "restore_settings_from_backup_key": "restore",
+        "settings_backup_key": "backup",
+        "auto_settings_key": "auto",
+        "graphic_debugger_key": "debugger",
+        "resume_key": "resume",
+        "exit_key": "exit",
+    }
+    config = SimpleNamespace(general={"name": "Botty"}, advanced_options=advanced_options)
+    monkeypatch.setattr(main_module, "Config", lambda: config)
+    monkeypatch.setattr(main_module.os, "makedirs", Mock())
+    monkeypatch.setattr(main_module, "GameController", Mock())
+    monkeypatch.setattr(main_module, "GraphicDebuggerController", Mock())
+    monkeypatch.setattr(main_module.Logger, "init", Mock())
+    monkeypatch.setattr(main_module, "startup_checks", Mock())
+    monkeypatch.setattr(main_module.keyboard, "add_hotkey", Mock())
+    wait_for_hotkey = Mock()
+    monkeypatch.setattr(main_module.keyboard, "wait", wait_for_hotkey)
+    check_start_time = Mock(return_value=False)
+    monkeypatch.setattr(main_module, "is_bot_start_time_allowed", check_start_time)
+
+    assert main_module.main() is True
+
+    check_start_time.assert_not_called()
+    wait_for_hotkey.assert_called_once_with()
 
 
 def test_configured_break_randomizes_duration_by_twenty_percent(monkeypatch):

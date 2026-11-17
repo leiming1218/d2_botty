@@ -1,7 +1,10 @@
-from dataclasses import dataclass
+from _thread import LockType
+from dataclasses import dataclass, field
 from datetime import datetime
 import keyboard
 import os
+import threading
+import time
 from beautifultable import BeautifulTable
 import logging
 import traceback
@@ -20,6 +23,39 @@ from utils.start_time import is_bot_start_time_allowed
 class Controllers():
     game: GameController
     debugger: GraphicDebuggerController
+    start_lock: LockType = field(default_factory=threading.Lock, init=False, repr=False)
+    start_wait_thread: threading.Thread | None = field(default=None, init=False, repr=False)
+
+
+def start_bot(controllers: Controllers):
+    with controllers.start_lock:
+        if controllers.game.is_running:
+            return
+        controllers.debugger.stop()
+        screen.start_detecting_window()
+        controllers.game.start()
+
+
+def wait_and_start_bot(controllers: Controllers):
+    try:
+        while not is_bot_start_time_allowed(datetime.now().time()):
+            time.sleep(60)
+        start_bot(controllers)
+    finally:
+        with controllers.start_lock:
+            controllers.start_wait_thread = None
+
+
+def schedule_bot_start(controllers: Controllers):
+    with controllers.start_lock:
+        if controllers.game.is_running or controllers.start_wait_thread is not None:
+            return
+        controllers.start_wait_thread = threading.Thread(
+            target=wait_and_start_bot,
+            args=(controllers,),
+            daemon=True,
+        )
+        controllers.start_wait_thread.start()
 
 
 def start_or_pause_bot(controllers: Controllers):
@@ -30,12 +66,9 @@ def start_or_pause_bot(controllers: Controllers):
         now = datetime.now()
         if not is_bot_start_time_allowed(now.time()):
             report_start_time_restriction(now)
-            on_exit()
+            schedule_bot_start(controllers)
             return
-        # Kill any other controllers and start botty
-        controllers.debugger.stop()
-        screen.start_detecting_window()
-        controllers.game.start()
+        start_bot(controllers)
 
 def start_or_stop_graphic_debugger(controllers: Controllers):
     if controllers.debugger.is_running:
@@ -57,7 +90,8 @@ def on_exit():
 def report_start_time_restriction(now: datetime):
     print(
         "\nBotty can only be started between 7:00 AM and 11:00 PM local time. "
-        f"Current local time: {now.strftime('%I:%M %p')}. Exiting.\n"
+        f"Current local time: {now.strftime('%I:%M %p')}. "
+        "Botty will start automatically when the window opens.\n"
     )
 
 
@@ -75,11 +109,6 @@ def startup_checks():
 
 
 def main() -> bool:
-    now = datetime.now()
-    if not is_bot_start_time_allowed(now.time()):
-        report_start_time_restriction(now)
-        return False
-
     # Create folder for debug screenshots if they dont exist yet
     for dir_name in ["log", "log/stats", "log/screenshots", "log/screenshots/info", "log/screenshots/items", "log/screenshots/pickit", "log/screenshots/generated"]:
         os.makedirs(dir_name, exist_ok=True)

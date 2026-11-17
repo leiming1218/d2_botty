@@ -12,7 +12,7 @@ from collections import OrderedDict
 
 from health_manager import set_pause_state
 from transmute import Transmute
-from utils.misc import wait, hms, restore_d2r_window_visibility
+from utils.misc import wait, hms, restore_d2r_window_visibility, set_d2r_always_on_top
 from utils.restart import safe_exit, restart_game
 from utils.start_time import is_bot_start_time_allowed
 from game_stats import GameStats
@@ -560,13 +560,24 @@ class Bot:
         now = datetime.now()
         if not is_bot_start_time_allowed(now.time()):
             message = (
-                "Bot stopping after this game: the local time "
-                f"({now.strftime('%I:%M %p')}) is outside the 7:00 AM to 11:00 PM start window."
+                "Bot paused after this game: the local time "
+                f"({now.strftime('%I:%M %p')}) is outside the 7:00 AM to 11:00 PM start window. "
+                "It will resume at 7:00 AM."
             )
             Logger.info(message)
             print(message, flush=True)
             restore_d2r_window_visibility()
-            os._exit(0)
+            if not self._pausing:
+                self.toggle_pause()
+            while not self._stopping and not is_bot_start_time_allowed(datetime.now().time()):
+                time.sleep(60)
+            if self._stopping:
+                return
+            set_d2r_always_on_top()
+            if self._pausing:
+                self.toggle_pause()
+            Logger.info("Start window is open. Resuming bot.")
+            print("Start window is open. Resuming bot.", flush=True)
 
         self.trigger_or_stop("init")
 
