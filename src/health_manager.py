@@ -97,6 +97,11 @@ class HealthManager:
             fn_start = time.perf_counter()
             img = grab()
             if is_visible(ScreenObjects.InGame, img):
+                if Config().char["use_merc"] and not is_visible(ScreenObjects.MercIcon, img):
+                    Logger.warning("Mercenary is dead. Leaving the current game.")
+                    self._do_chicken(img)
+                    continue
+
                 health_percentage = meters.get_health(img)
                 mana_percentage = meters.get_mana(img)
 
