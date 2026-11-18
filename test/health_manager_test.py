@@ -60,3 +60,51 @@ def test_health_monitor_chickens_when_merc_is_dead(
     manager.start_monitor()
 
     assert chicken.called is should_chicken
+
+
+def test_health_monitor_discards_frame_if_exit_begins_during_capture(monkeypatch):
+    manager = health_manager.HealthManager()
+    pause_states = iter((False, True, True))
+    is_visible = Mock()
+    monkeypatch.setattr(health_manager, "get_pause_state", lambda: next(pause_states))
+    monkeypatch.setattr(health_manager, "grab", lambda: object())
+    monkeypatch.setattr(health_manager, "is_visible", is_visible)
+    monkeypatch.setattr(
+        health_manager,
+        "wait",
+        lambda _: setattr(manager, "_do_monitor", False),
+    )
+    chicken = Mock()
+    monkeypatch.setattr(manager, "_do_chicken", chicken)
+
+    manager.start_monitor()
+
+    is_visible.assert_not_called()
+    chicken.assert_not_called()
+
+
+def test_chicken_in_progress_covers_stop_callback_and_game_exit(monkeypatch):
+    manager = health_manager.HealthManager()
+    config = SimpleNamespace(
+        char={"stand_still": "shift", "show_items": "alt"},
+        general={"info_screenshots": False},
+    )
+    callback_states = []
+    exit_states = []
+    manager.set_callback(lambda: callback_states.append(manager.is_chicken_in_progress()))
+    monkeypatch.setattr(health_manager, "Config", lambda: config)
+    monkeypatch.setattr(health_manager.keyboard, "release", Mock())
+    monkeypatch.setattr(health_manager.mouse, "release", Mock())
+    def fast_save_and_exit():
+        exit_states.append(manager.is_chicken_in_progress())
+        return True
+
+    monkeypatch.setattr(health_manager.view, "fast_save_and_exit", fast_save_and_exit)
+    monkeypatch.setattr(health_manager, "set_pause_state", Mock())
+
+    manager._do_chicken(object())
+
+    assert callback_states == [True]
+    assert exit_states == [True]
+    assert manager.did_chicken()
+    assert not manager.is_chicken_in_progress()

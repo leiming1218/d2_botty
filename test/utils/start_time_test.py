@@ -39,8 +39,18 @@ def test_bot_waits_until_start_window_opens_after_game(monkeypatch, capsys, init
     )
     monkeypatch.setattr(bot_module, "Config", lambda: config)
     monkeypatch.setattr(bot_module, "datetime", SimpleNamespace(now=lambda: next(times)))
-    monkeypatch.setattr(bot_module, "view", SimpleNamespace(save_and_exit=lambda: True))
-    monkeypatch.setattr(bot_module, "set_pause_state", lambda _: None)
+    exit_events = []
+
+    def save_and_exit():
+        exit_events.append("save_and_exit")
+        return True
+
+    def set_pause_state(paused):
+        if paused:
+            exit_events.append("pause_health_monitor")
+
+    monkeypatch.setattr(bot_module, "view", SimpleNamespace(save_and_exit=save_and_exit))
+    monkeypatch.setattr(bot_module, "set_pause_state", set_pause_state)
     monkeypatch.setattr(bot_module, "restore_d2r_window_visibility", Mock())
     set_always_on_top = Mock()
     monkeypatch.setattr(bot_module, "set_d2r_always_on_top", set_always_on_top)
@@ -63,6 +73,7 @@ def test_bot_waits_until_start_window_opens_after_game(monkeypatch, capsys, init
 
     bot.on_end_game()
 
+    assert exit_events[:2] == ["pause_health_monitor", "save_and_exit"]
     bot._game_stats.log_end_game.assert_called_once_with(failed=False)
     assert bot._pausing is False
     assert bot.toggle_pause.call_count == (1 if initially_paused else 2)

@@ -43,6 +43,9 @@ class GameController:
         messenger = Messenger()
         force_stopped = False
         while 1:
+            if self.health_manager.is_chicken_in_progress():
+                time.sleep(0.1)
+                continue
             did_chicken = self.health_manager.did_chicken()
             max_game_length_reached = self.game_stats.get_current_game_length() > Config().general["max_game_length_s"]
             max_consecutive_fails_reached = False if not Config().general["max_consecutive_fails"] else self.game_stats.get_consecutive_runs_failed() >= Config().general["max_consecutive_fails"]

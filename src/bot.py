@@ -141,6 +141,7 @@ class Bot:
         self._current_threads = []
         self._ran_no_pickup = False
         self._previous_run_failed = False
+        self._is_startup_maintenance = True
         self._timer = time.time()
 
         # Create State Machine
@@ -238,6 +239,7 @@ class Bot:
         return result
 
     def on_init(self):
+        self._is_startup_maintenance = True
         self._game_stats.log_start_game()
         keyboard.release(Config().char["stand_still"])
         transition_to_screens = Bot._rebuild_as_asset_to_trigger({
@@ -307,9 +309,55 @@ class Bot:
 
         self.trigger_or_stop("maintenance")
 
+    def _ensure_merc_available(self) -> bool:
+        if not Config().char["use_merc"] or is_visible(ScreenObjects.MercIcon):
+            return True
+
+        if not self._is_startup_maintenance:
+            return not self._restart_if_merc_lost()
+
+        Logger.info("Resurrect merc")
+        self._game_stats.log_merc_death()
+        self._curr_loc = self._town_manager.resurrect(self._curr_loc)
+        if not self._curr_loc:
+            return False
+
+        wait(0.5)
+        if is_visible(ScreenObjects.MercIcon):
+            return True
+
+        view.return_to_play()
+        Logger.warning("Mercenary is still missing after resurrection. Quitting Botty.")
+        if not view.save_and_exit():
+            Logger.warning("Normal save and exit failed. Trying fast save and exit.")
+            if not view.fast_save_and_exit():
+                Logger.error("Could not save and exit the game before quitting Botty.")
+        restore_d2r_window_visibility()
+        os._exit(1)
+        return False
+
+    def _restart_if_merc_lost(self) -> bool:
+        if self._is_startup_maintenance or not Config().char["use_merc"] or is_visible(ScreenObjects.MercIcon):
+            return False
+
+        Logger.warning("Mercenary is missing. Leaving this game and will retry in a new game.")
+        self.trigger_or_stop("end_game", failed=True)
+        return True
+
+    def _restart_for_corpse_recovery(self) -> bool:
+        if not is_visible(ScreenObjects.Corpse):
+            return False
+
+        Logger.warning("Player corpse detected in town. Leaving this game to recover it in a new game.")
+        self.trigger_or_stop("end_game", failed=True)
+        return True
+
     def on_maintenance(self):
         # Pause health manager if not already paused
         set_pause_state(True)
+
+        if self._restart_for_corpse_recovery() or self._restart_if_merc_lost():
+            return
 
         # Dismiss skill/quest/help/stats icon if they are on screen
         if not view.dismiss_skills_icon():
@@ -428,12 +476,11 @@ class Bot:
                 return self.trigger_or_stop("end_game", failed=True)
 
         # Check if merc needs to be revived
-        if not is_visible(ScreenObjects.MercIcon) and Config().char["use_merc"]:
-            Logger.info("Resurrect merc")
-            self._game_stats.log_merc_death()
-            self._curr_loc = self._town_manager.resurrect(self._curr_loc)
+        if not self._ensure_merc_available():
             if not self._curr_loc:
                 return self.trigger_or_stop("end_game", failed=True)
+            return
+        self._is_startup_maintenance = False
 
         # Gamble if needed
         while vendor.get_gamble_status() and Config().char["gamble_items"]:
@@ -458,6 +505,7 @@ class Bot:
             self.trigger_or_stop("end_game")
 
     def on_end_game(self, failed: bool = False):
+        set_pause_state(True)
         if Config().general["info_screenshots"] and failed:
             cv2.imwrite("./log/screenshots/info/info_failed_game_" + time.strftime("%Y%m%d_%H%M%S") + ".png", grab())
         self._curr_loc = False
@@ -471,7 +519,6 @@ class Bot:
                 self._last_chicken_screenshot = "./log/screenshots/info/info_failed_exit_" + time.strftime("%Y%m%d_%H%M%S") + ".png"
                 cv2.imwrite(self._last_chicken_screenshot, img)
             
-        set_pause_state(True)
         self._game_stats.log_end_game(failed=failed)
 
         if Config().general["max_runtime_before_break_m"] and Config().general["break_length_m"]:

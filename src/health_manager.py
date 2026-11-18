@@ -43,6 +43,7 @@ class HealthManager:
     def __init__(self):
         self._do_monitor = False
         self._did_chicken = False
+        self._chicken_in_progress = False
         self._last_rejuv = time.time()
         self._last_health = time.time()
         self._last_mana = time.time()
@@ -60,30 +61,40 @@ class HealthManager:
     def did_chicken(self):
         return self._did_chicken
 
+    def is_chicken_in_progress(self):
+        return self._chicken_in_progress
+
     def reset_chicken_flag(self):
         self._did_chicken = False
         set_pause_state(True)
 
     def _do_chicken(self, img):
-        if self._callback is not None:
-            self._callback()
-            self._callback = None
-        # clean up key presses that might be pressed in the run_thread
-        keyboard.release(Config().char["stand_still"])
-        keyboard.release(Config().char["show_items"])
-        mouse.release(button="left")
-        mouse.release(button="right")
-        view.fast_save_and_exit()
-        if Config().general["info_screenshots"]:
-            self._last_chicken_screenshot = "./log/screenshots/info/info_debug_chicken_" + time.strftime("%Y%m%d_%H%M%S") + ".png"
-            cv2.imwrite(self._last_chicken_screenshot, img)
-        self._did_chicken = True
-        set_pause_state(True)
+        if self._chicken_in_progress or self._did_chicken:
+            return
+        self._chicken_in_progress = True
+        try:
+            if self._callback is not None:
+                self._callback()
+                self._callback = None
+            # clean up key presses that might be pressed in the run_thread
+            keyboard.release(Config().char["stand_still"])
+            keyboard.release(Config().char["show_items"])
+            mouse.release(button="left")
+            mouse.release(button="right")
+            view.fast_save_and_exit()
+            if Config().general["info_screenshots"]:
+                self._last_chicken_screenshot = "./log/screenshots/info/info_debug_chicken_" + time.strftime("%Y%m%d_%H%M%S") + ".png"
+                cv2.imwrite(self._last_chicken_screenshot, img)
+            self._did_chicken = True
+            set_pause_state(True)
+        finally:
+            self._chicken_in_progress = False
 
     def start_monitor(self):
         Logger.info("Start health monitoring")
         self._do_monitor = True
         self._did_chicken = False
+        self._chicken_in_progress = False
         start = time.time()
 
         lp_hp_potion_delay = 10.24 
@@ -96,6 +107,8 @@ class HealthManager:
                 continue
             fn_start = time.perf_counter()
             img = grab()
+            if get_pause_state():
+                continue
             if is_visible(ScreenObjects.InGame, img):
                 if Config().char["use_merc"] and not is_visible(ScreenObjects.MercIcon, img):
                     Logger.warning("Mercenary is dead. Leaving the current game.")
