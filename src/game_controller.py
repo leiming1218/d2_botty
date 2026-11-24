@@ -85,7 +85,18 @@ class GameController:
             # Reset flags before running a new bot
             self.death_manager.reset_death_flag()
             self.health_manager.reset_chicken_flag()
-            self.game_stats.log_end_game(failed = (max_game_length_reached or did_chicken or force_stopped))
+            max_runtime_before_break_m = Config().general["max_runtime_before_break_m"]
+            break_length_m = Config().general["break_length_m"]
+            break_enabled = max_runtime_before_break_m > 0 and break_length_m > 0
+            seconds_until_break = (
+                self.game_stats.get_seconds_until_break(max_runtime_before_break_m)
+                if break_enabled else None
+            )
+            self.game_stats.log_end_game(
+                failed=(max_game_length_reached or did_chicken or force_stopped),
+                seconds_until_break=seconds_until_break,
+            )
+            self.bot.wait_for_break_if_needed()
             return self.run_bot()
         else:
             if Config().general["info_screenshots"]:
@@ -95,11 +106,22 @@ class GameController:
                 if messenger.enabled:
                     messenger.send_message("Got stuck and will now restart D2R")
                 if restart_game(Config().general["d2r_path"], Config().advanced_options["launch_options"]):
-                    self.game_stats.log_end_game(failed=max_game_length_reached)
+                    max_runtime_before_break_m = Config().general["max_runtime_before_break_m"]
+                    break_length_m = Config().general["break_length_m"]
+                    break_enabled = max_runtime_before_break_m > 0 and break_length_m > 0
+                    seconds_until_break = (
+                        self.game_stats.get_seconds_until_break(max_runtime_before_break_m)
+                        if break_enabled else None
+                    )
+                    self.game_stats.log_end_game(
+                        failed=max_game_length_reached,
+                        seconds_until_break=seconds_until_break,
+                    )
                     if self.setup_screen():
                         self.start_health_manager_thread()
                         self.start_death_manager_thread()
                         self.game_recovery = GameRecovery(self.death_manager)
+                        self.bot.wait_for_break_if_needed()
                         return self.run_bot()
                 Logger.error("Could not restart the game. Quitting.")
                 if messenger.enabled:

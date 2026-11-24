@@ -142,7 +142,6 @@ class Bot:
         self._ran_no_pickup = False
         self._previous_run_failed = False
         self._is_startup_maintenance = True
-        self._timer = time.time()
 
         # Create State Machine
         self._states=['initialization','hero_selection', 'town', 'pindle', 'shenk', 'trav', 'nihlathak', 'arcane', 'diablo', 'vizier']
@@ -519,32 +518,17 @@ class Bot:
                 self._last_chicken_screenshot = "./log/screenshots/info/info_failed_exit_" + time.strftime("%Y%m%d_%H%M%S") + ".png"
                 cv2.imwrite(self._last_chicken_screenshot, img)
             
-        self._game_stats.log_end_game(failed=failed)
+        general_config = Config().general
+        max_runtime_before_break_m = general_config["max_runtime_before_break_m"]
+        break_length_m = general_config["break_length_m"]
+        break_enabled = max_runtime_before_break_m > 0 and break_length_m > 0
+        seconds_until_break = (
+            self._game_stats.get_seconds_until_break(max_runtime_before_break_m)
+            if break_enabled else None
+        )
+        self._game_stats.log_end_game(failed=failed, seconds_until_break=seconds_until_break)
 
-        if Config().general["max_runtime_before_break_m"] and Config().general["break_length_m"]:
-            elapsed_time = time.time() - self._timer
-            Logger.debug(f'Session length = {math.ceil(elapsed_time/60)} minutes, max_runtime_before_break_m {Config().general["max_runtime_before_break_m"]}.')
-
-            if elapsed_time > (Config().general["max_runtime_before_break_m"]*60):
-                break_length_m = Config().general["break_length_m"]
-                break_length_s = random.uniform(break_length_m * 0.8, break_length_m * 1.2) * 60
-                break_msg = f'Ran for {hms(elapsed_time)}, taking a break for {hms(break_length_s)}.'
-                Logger.info(break_msg)
-                if self._messenger.enabled:
-                    self._messenger.send_message(break_msg)
-                if not self._pausing:
-                    self.toggle_pause()
-
-                wait(break_length_s)
-
-                break_msg = f'Break over, will now run for {hms(Config().general["max_runtime_before_break_m"]*60)}.'
-                Logger.info(break_msg)
-                if self._messenger.enabled:
-                    self._messenger.send_message(break_msg)
-                if self._pausing:
-                    self.toggle_pause()
-
-                self._timer = time.time()
+        self.wait_for_break_if_needed()
 
         #We clear() and update() to avoid assignment on _do_runs as this list is referenced
         #by other classes and we want updates persisted everywhere.
@@ -576,6 +560,36 @@ class Bot:
             print("Start window is open. Resuming bot.", flush=True)
 
         self.trigger_or_stop("init")
+
+    def wait_for_break_if_needed(self):
+        general_config = Config().general
+        max_runtime_before_break_m = general_config["max_runtime_before_break_m"]
+        break_length_m = general_config["break_length_m"]
+        if max_runtime_before_break_m <= 0 or break_length_m <= 0:
+            return
+
+        elapsed_time = self._game_stats.get_break_elapsed_time()
+        Logger.debug(f'Session length = {math.ceil(elapsed_time/60)} minutes, max_runtime_before_break_m {max_runtime_before_break_m}.')
+        if elapsed_time > (max_runtime_before_break_m * 60):
+            break_length_s = random.uniform(break_length_m * 0.8, break_length_m * 1.2) * 60
+            break_msg = f'Ran for {hms(elapsed_time)}, taking a break for {hms(break_length_s)}.'
+            Logger.info(break_msg)
+            if self._messenger.enabled:
+                self._messenger.send_message(break_msg)
+            if not self._pausing:
+                self.toggle_pause()
+
+            wait(break_length_s)
+
+            break_msg = f'Break over, will now run for {hms(max_runtime_before_break_m*60)}.'
+            Logger.info(break_msg)
+            if self._messenger.enabled:
+                self._messenger.send_message(break_msg)
+            if self._pausing:
+                self.toggle_pause()
+
+            self._game_stats.reset_break_timer()
+
 
     def on_end_run(self):
         if not Config().char["pre_buff_every_run"]:

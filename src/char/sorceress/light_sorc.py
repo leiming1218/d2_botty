@@ -30,9 +30,11 @@ class LightSorc(Sorceress):
         keyboard.send(Config().char["stand_still"], do_press=False)
 
     def _lightning(self, cast_pos_abs: tuple[float, float], delay: tuple[float, float] = (0.2, 0.3), spray: float = 10):
+        #keyboard.send(Config().char["stand_still"], do_release=False)
         if not self._skill_hotkeys["lightning"]:
             raise ValueError("You did not set lightning hotkey!")
         keyboard.send(self._skill_hotkeys["lightning"])
+        wait(0.1, 0.2)
         for _ in range(3):
             x = cast_pos_abs[0] + (random.random() * 2 * spray - spray)
             y = cast_pos_abs[1] + (random.random() * 2 * spray - spray)
@@ -41,6 +43,7 @@ class LightSorc(Sorceress):
             mouse.press(button="right")
             wait(delay[0], delay[1])
             mouse.release(button="right")
+        #keyboard.send(Config().char["stand_still"], do_press=False)
 
     def _frozen_orb(self, cast_pos_abs: tuple[float, float], delay: tuple[float, float] = (0.2, 0.3), spray: float = 10):
         if self._skill_hotkeys["frozen_orb"]:
@@ -57,7 +60,7 @@ class LightSorc(Sorceress):
     def kill_pindle(self) -> bool:
         pindle_pos_abs = convert_screen_to_abs(Config().path["pindle_end"][0])
         cast_pos_abs = [pindle_pos_abs[0] * 0.9, pindle_pos_abs[1] * 0.9]
-        self._lightning(cast_pos_abs, spray=11)
+        # self._lightning(cast_pos_abs, spray=11)
         for _ in range(int(Config().char["atk_len_pindle"])):
             self._chain_lightning(cast_pos_abs, spray=11)
         wait(self._cast_duration, self._cast_duration + 0.2)

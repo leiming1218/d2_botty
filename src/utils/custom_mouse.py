@@ -231,16 +231,46 @@ class mouse:
 
     def move(x, y, absolute: bool = True, randomize: int | tuple[int, int] = 5, delay_factor: tuple[float, float] = [0.4, 0.6]):
         """
-        Move the mouse to (x, y) using the human_mouse engine.
+        Move the mouse to (x, y), using the configured movement implementation.
 
-        API is 100% backward-compatible with the previous implementation:
-          • absolute=False  → offset is resolved from current cursor position
-          • randomize       → pixel jitter applied to the destination (target_width)
-          • delay_factor    → [min, max] speed multiplier;
-                             mapped to speed_factor = 1 / mean(delay_factor)
-                             so higher delay_factor values slow down movement,
-                             matching the original behaviour exactly.
+        When custom movement is enabled, delay_factor is mapped to the
+        human_mouse speed_factor so larger values slow down movement.
         """
+        if not Config().advanced_options["use_custom_mouse_movement"]:
+            from_point = _mouse.get_position()
+            dist = math.dist((x, y), from_point)
+            offsetBoundaryX = max(10, int(0.08 * dist))
+            offsetBoundaryY = max(10, int(0.08 * dist))
+            targetPoints = min(6, max(3, int(0.004 * dist)))
+            if not absolute:
+                x = from_point[0] + x
+                y = from_point[1] + y
+
+            if type(randomize) is int:
+                randomize = int(randomize)
+                if randomize > 0:
+                    x = int(x) + random.randrange(-randomize, +randomize)
+                    y = int(y) + random.randrange(-randomize, +randomize)
+            else:
+                randomize = (int(randomize[0]), int(randomize[1]))
+                if randomize[1] > 0 and randomize[0] > 0:
+                    x = int(x) + random.randrange(-randomize[0], +randomize[0])
+                    y = int(y) + random.randrange(-randomize[1], +randomize[1])
+
+            human_curve = HumanCurve(
+                from_point,
+                (x, y),
+                offsetBoundaryX=offsetBoundaryX,
+                offsetBoundaryY=offsetBoundaryY,
+                targetPoints=targetPoints,
+            )
+            duration = min(0.5, max(0.05, dist * 0.0004) * random.uniform(delay_factor[0], delay_factor[1]))
+            delta = duration / len(human_curve.points)
+
+            for point in human_curve.points:
+                _mouse.move(point[0], point[1], duration=delta)
+            return
+
         # ── Resolve current position ─────────────────────────────────────────
         from_point = _mouse.get_position()
 

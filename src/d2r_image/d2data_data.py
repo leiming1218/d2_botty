@@ -6985,6 +6985,41 @@ ITEM_MISC = {
         "NTIPAliasType": 39,
         "dimensions": [1, 1]
     },
+    "talicsanguish":
+    {
+        "DisplayName": "Talic's Anguish",
+        "NTIPAliasClassID": 679,
+        "NTIPAliasType": 39,
+        "dimensions": [1, 1]
+    },
+    "korlicspain":
+    {
+        "DisplayName": "Korlic's Pain",
+        "NTIPAliasClassID": 680,
+        "NTIPAliasType": 39,
+        "dimensions": [1, 1]
+    },
+    "madawcsire":
+    {
+        "DisplayName": "Madawc's Ire",
+        "NTIPAliasClassID": 681,
+        "NTIPAliasType": 39,
+        "dimensions": [1, 1]
+    },
+    "bulkathosnightmare":
+    {
+        "DisplayName": "Bul-Kathos' Nightmare",
+        "NTIPAliasClassID": 682,
+        "NTIPAliasType": 39,
+        "dimensions": [1, 1]
+    },
+    "worusksend":
+    {
+        "DisplayName": "Worusk's End",
+        "NTIPAliasClassID": 683,
+        "NTIPAliasType": 39,
+        "dimensions": [1, 1]
+    },
     "zodrune":
     {
         "DisplayName": "Zod Rune",

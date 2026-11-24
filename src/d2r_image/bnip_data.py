@@ -9901,5 +9901,20 @@ BNIP_ITEM_TYPE_DATA = {
     ],
     "Deep Worldstone Shard": [
         "quest"
+    ],
+    "Talic's Anguish": [
+        "quest"
+    ],
+    "Korlic's Pain": [
+        "quest"
+    ],
+    "Madawc's Ire": [
+        "quest"
+    ],
+    "Bul-Kathos' Nightmare": [
+        "quest"
+    ],
+    "Worusk's End": [
+        "quest"
     ]
 }

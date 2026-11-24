@@ -19,6 +19,7 @@ class GameStats:
     def __init__(self):
         self._messenger = Messenger()
         self._start_time = time.time()
+        self._break_timer = time.monotonic()
         self._timer = None
         self._timepaused = None
         self._paused = False
@@ -96,11 +97,21 @@ class GameStats:
         self._timer = time.time()
         Logger.info(f"Starting game #{self._game_counter}")
 
-    def log_end_game(self, failed: bool = False):
+    def get_break_elapsed_time(self):
+        return time.monotonic() - self._break_timer
+
+    def get_seconds_until_break(self, max_runtime_before_break_m: float):
+        return max(0, max_runtime_before_break_m * 60 - self.get_break_elapsed_time())
+
+    def reset_break_timer(self):
+        self._break_timer = time.monotonic()
+
+    def log_end_game(self, failed: bool = False, seconds_until_break: float | None = None):
         elapsed_time = 0
         if self._timer is not None:
             elapsed_time = time.time() - self._timer
         self._timer = None
+        break_info = f". Time until next break: {seconds_until_break:.2f}s" if seconds_until_break is not None else ""
         if failed:
             self._runs_failed += 1
             self._consecutive_runs_failed += 1
@@ -108,10 +119,10 @@ class GameStats:
                 self._location_stats[self._location]["failed_runs"] += 1
                 self._location_stats["totals"]["failed_runs"] += 1
             self._failed_game_time += elapsed_time
-            Logger.warning(f"End failed game: Elapsed time: {elapsed_time:.2f}s Fails: {self._consecutive_runs_failed}")
+            Logger.warning(f"End failed game: Elapsed time: {elapsed_time:.2f}s Fails: {self._consecutive_runs_failed}{break_info}")
         else:
             self._consecutive_runs_failed = 0
-            Logger.info(f"End game. Elapsed time: {elapsed_time:.2f}s")
+            Logger.info(f"End game. Elapsed time: {elapsed_time:.2f}s{break_info}")
 
     def log_exp(self):
         exp = player_bar.get_experience()

@@ -10,6 +10,31 @@ class TestGameStats:
         Logger.remove_file_logger()
         self.game_stats = GameStats()
 
+    def test_log_end_game_includes_time_until_break(self, monkeypatch):
+        messages = []
+        monkeypatch.setattr(Logger, "info", messages.append)
+        monkeypatch.setattr("game_stats.time.time", lambda: 45.61)
+        self.game_stats._timer = 0
+
+        self.game_stats.log_end_game(seconds_until_break=1234.5)
+
+        assert messages == [
+            "End game. Elapsed time: 45.61s. Time until next break: 1234.50s"
+        ]
+
+    def test_break_timer_survives_game_end_and_resets_explicitly(self, monkeypatch):
+        now = [160]
+        monkeypatch.setattr("game_stats.time.monotonic", lambda: now[0])
+        self.game_stats._break_timer = 100
+
+        assert self.game_stats.get_break_elapsed_time() == 60
+        self.game_stats.log_end_game()
+        assert self.game_stats.get_seconds_until_break(2) == 60
+
+        self.game_stats.reset_break_timer()
+        now[0] = 175
+        assert self.game_stats.get_break_elapsed_time() == 15
+
     @pytest.mark.parametrize("item_name, item_should_be_added", [
         ("MAGIC ITEM", True),
         ("JEWEL", True),

@@ -329,6 +329,7 @@ class Config:
             self.bone_necro.update(self.configs["custom"]["parser"]["bone_necro"])
 
         self.advanced_options = {
+            "use_custom_mouse_movement": bool(int(self._select_val("advanced_options", "use_custom_mouse_movement"))),
             "pathing_delay_factor": min(max(int(self._select_val("advanced_options", "pathing_delay_factor")), 1), 10),
             "message_headers": self._select_val("advanced_options", "message_headers"),
             "message_body_template": self._select_val("advanced_options", "message_body_template"),

@@ -1344,3 +1344,18 @@ NTIPAliasClassID["southernworldstoneshard"]="676"
 NTIPAliasClassID["westernworldstoneshard"]="677"
 
 NTIPAliasClassID["deepworldstoneshard"]="678"
+
+NTIPAliasClassID["talicsanguish"]="679"
+NTIPAliasClassID["ua1"]="679"
+
+NTIPAliasClassID["korlicspain"]="680"
+NTIPAliasClassID["ua2"]="680"
+
+NTIPAliasClassID["madawcsire"]="681"
+NTIPAliasClassID["ua3"]="681"
+
+NTIPAliasClassID["bulkathosnightmare"]="682"
+NTIPAliasClassID["ua4"]="682"
+
+NTIPAliasClassID["worusksend"]="683"
+NTIPAliasClassID["ua5"]="683"

@@ -77,7 +77,12 @@ def load_lookup():
         'easternworldstoneshard',
         'southernworldstoneshard',
         'westernworldstoneshard',
-        'deepworldstoneshard'
+        'deepworldstoneshard',
+        'talicsanguish',
+        'korlicspain',
+        'madawcsire',
+        'bulkathosnightmare',
+        'worusksend'
         ]:
         bases_by_name[extra_base.upper()] = item_lookup_by_display_name['misc'][extra_base]
     for consumable in [

@@ -74,7 +74,7 @@ def test_bot_waits_until_start_window_opens_after_game(monkeypatch, capsys, init
     bot.on_end_game()
 
     assert exit_events[:2] == ["pause_health_monitor", "save_and_exit"]
-    bot._game_stats.log_end_game.assert_called_once_with(failed=False)
+    bot._game_stats.log_end_game.assert_called_once_with(failed=False, seconds_until_break=None)
     assert bot._pausing is False
     assert bot.toggle_pause.call_count == (1 if initially_paused else 2)
     bot.trigger_or_stop.assert_called_once_with("init")
@@ -195,11 +195,12 @@ def test_configured_break_randomizes_duration_by_twenty_percent(monkeypatch):
 
     bot = bot_module.Bot.__new__(bot_module.Bot)
     bot._game_stats = Mock()
+    bot._game_stats.get_seconds_until_break.return_value = 0
+    bot._game_stats.get_break_elapsed_time.return_value = 3_601
     bot._curr_loc = None
     bot._pre_buffed = False
     bot._do_runs = {"run": True}
     bot._do_runs_reset = {"run": True}
-    bot._timer = 0
     bot._messenger = SimpleNamespace(enabled=False)
     bot._pausing = False
     bot.toggle_pause = Mock(side_effect=lambda: setattr(bot, "_pausing", not bot._pausing))
@@ -207,8 +208,9 @@ def test_configured_break_randomizes_duration_by_twenty_percent(monkeypatch):
 
     bot.on_end_game()
 
+    bot._game_stats.log_end_game.assert_called_once_with(failed=False, seconds_until_break=0)
     uniform.assert_called_once_with(20, 30)
     wait.assert_called_once_with(30 * 60)
-    assert bot._timer == 3_602
+    bot._game_stats.reset_break_timer.assert_called_once_with()
     assert bot.toggle_pause.call_count == 2
     bot.trigger_or_stop.assert_called_once_with("init")

@@ -16,6 +16,7 @@ config_mock.Config.return_value.ui_roi = {
     'equipped_inventory_area': [0,0,1,1],
     'restricted_inventory_area': [0,0,1,1]
 }
+config_mock.Config.return_value.advanced_options = {'use_custom_mouse_movement': True}
 
 # Patch low-level mouse library
 mouse_lib_mock = mock.MagicMock()
@@ -98,6 +99,17 @@ tw = call_log[0]['target_width']
 assert tw >= 4.0, f"target_width should be >= 4, got {tw}"
 print(f"  target_width for randomize=(20,5): {tw}")
 print("[OK] Tuple randomize handled, target_width computed")
+
+# ------------------------------------------------------------------ Test 6
+print()
+print("--- Test 6: configuration selects default mouse movement ---")
+call_log.clear()
+config_mock.Config.return_value.advanced_options['use_custom_mouse_movement'] = False
+mouse_lib_mock.move.reset_mock()
+cm.mouse.move(500, 400, randomize=0)
+assert not call_log, "Default movement should not call human_mouse"
+assert mouse_lib_mock.move.called, "Default movement should use the mouse library"
+print("[OK] Default movement selected when configuration is disabled")
 
 # ------------------------------------------------------------------ Done
 print()
