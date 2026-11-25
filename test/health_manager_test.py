@@ -7,15 +7,19 @@ import health_manager
 
 
 @pytest.mark.parametrize(
-    "use_merc, merc_visible, should_chicken",
+    "use_merc, merc_visible, checks_before_stop, should_chicken",
     [
-        (True, False, True),
-        (True, True, False),
-        (False, False, False),
+        (True, False, 5, True),
+        (True, True, 1, False),
+        (False, False, 1, False),
     ],
 )
 def test_health_monitor_chickens_when_merc_is_dead(
-    monkeypatch, use_merc: bool, merc_visible: bool, should_chicken: bool
+    monkeypatch,
+    use_merc: bool,
+    merc_visible: bool,
+    checks_before_stop: int,
+    should_chicken: bool,
 ):
     manager = health_manager.HealthManager()
     image = object()
@@ -48,18 +52,74 @@ def test_health_monitor_chickens_when_merc_is_dead(
     )
     monkeypatch.setattr(health_manager.meters, "get_health", lambda _: 1)
     monkeypatch.setattr(health_manager.meters, "get_mana", lambda _: 1)
-    monkeypatch.setattr(health_manager.time, "perf_counter", Mock(side_effect=(0, 0)))
+    monkeypatch.setattr(health_manager.time, "perf_counter", Mock(return_value=0))
 
-    def stop_after_iteration(_):
-        manager._do_monitor = False
+    checks = 0
 
-    monkeypatch.setattr(health_manager, "wait", stop_after_iteration)
+    def stop_after_checks(_):
+        nonlocal checks
+        checks += 1
+        if checks >= checks_before_stop:
+            manager._do_monitor = False
+
+    monkeypatch.setattr(health_manager, "wait", stop_after_checks)
     chicken = Mock(side_effect=lambda _: setattr(manager, "_do_monitor", False))
     monkeypatch.setattr(manager, "_do_chicken", chicken)
 
     manager.start_monitor()
 
     assert chicken.called is should_chicken
+
+
+def test_health_monitor_resets_merc_misses_when_icon_returns(monkeypatch):
+    manager = health_manager.HealthManager()
+    merc_visibility = iter((False, False, True, False, False, False, False))
+    config = SimpleNamespace(
+        char={
+            "use_merc": True,
+            "take_rejuv_potion_health": 0,
+            "take_rejuv_potion_mana": 0,
+            "chicken": 0,
+            "take_health_potion": 0,
+            "take_mana_potion": 0,
+            "heal_rejuv_merc": 0,
+            "merc_chicken": 0,
+            "heal_merc": 0,
+        }
+    )
+    monkeypatch.setattr(health_manager, "Config", lambda: config)
+    monkeypatch.setattr(health_manager, "get_pause_state", lambda: False)
+    monkeypatch.setattr(health_manager, "grab", lambda: object())
+    monkeypatch.setattr(
+        health_manager,
+        "is_visible",
+        lambda screen_object, _: (
+            True
+            if screen_object is health_manager.ScreenObjects.InGame
+            else next(merc_visibility)
+            if screen_object is health_manager.ScreenObjects.MercIcon
+            else False
+        ),
+    )
+    monkeypatch.setattr(health_manager.meters, "get_health", lambda _: 1)
+    monkeypatch.setattr(health_manager.meters, "get_mana", lambda _: 1)
+    monkeypatch.setattr(health_manager.time, "perf_counter", Mock(return_value=0))
+
+    checks = 0
+
+    def stop_after_checks(_):
+        nonlocal checks
+        checks += 1
+        if checks == 6:
+            manager._do_monitor = False
+
+    monkeypatch.setattr(health_manager, "wait", stop_after_checks)
+    chicken = Mock(side_effect=lambda _: setattr(manager, "_do_monitor", False))
+    monkeypatch.setattr(manager, "_do_chicken", chicken)
+
+    manager.start_monitor()
+
+    chicken.assert_not_called()
 
 
 def test_health_monitor_discards_frame_if_exit_begins_during_capture(monkeypatch):

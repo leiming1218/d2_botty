@@ -16,6 +16,7 @@ from random import uniform
 
 pause_state = True
 panel_check_paused = False
+MERC_ICON_MISSES_BEFORE_DEAD = 5
 
 def get_pause_state():
     return pause_state
@@ -51,6 +52,7 @@ class HealthManager:
         self._callback = None
         self._last_chicken_screenshot = None
         self._count_panel_detects = 0
+        self._merc_icon_misses = 0
 
     def stop_monitor(self):
         self._do_monitor = False
@@ -95,6 +97,7 @@ class HealthManager:
         self._do_monitor = True
         self._did_chicken = False
         self._chicken_in_progress = False
+        self._merc_icon_misses = 0
         start = time.time()
 
         lp_hp_potion_delay = 10.24 
@@ -103,17 +106,29 @@ class HealthManager:
 
         while self._do_monitor:
             if self._did_chicken or get_pause_state():
+                self._merc_icon_misses = 0
                 wait(1)
                 continue
             fn_start = time.perf_counter()
             img = grab()
             if get_pause_state():
+                self._merc_icon_misses = 0
                 continue
             if is_visible(ScreenObjects.InGame, img):
-                if Config().char["use_merc"] and not is_visible(ScreenObjects.MercIcon, img):
-                    Logger.warning("Mercenary is dead. Leaving the current game.")
-                    self._do_chicken(img)
-                    continue
+                if Config().char["use_merc"]:
+                    if is_visible(ScreenObjects.MercIcon, img):
+                        self._merc_icon_misses = 0
+                    else:
+                        self._merc_icon_misses += 1
+                        if self._merc_icon_misses >= MERC_ICON_MISSES_BEFORE_DEAD:
+                            Logger.warning(
+                                f"Mercenary icon missing for {self._merc_icon_misses} consecutive checks. "
+                                "Leaving the current game."
+                            )
+                            self._do_chicken(img)
+                            continue
+                else:
+                    self._merc_icon_misses = 0
 
                 health_percentage = meters.get_health(img)
                 mana_percentage = meters.get_mana(img)
@@ -183,6 +198,8 @@ class HealthManager:
                         self._do_chicken(img)
                         continue
                     common.close()
+            else:
+                self._merc_icon_misses = 0
             fn_end = time.perf_counter()
             wait_time = 3/25 - (fn_end - fn_start)
             if wait_time > 0:

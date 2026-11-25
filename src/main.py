@@ -110,7 +110,7 @@ def startup_checks():
 
 def main() -> bool:
     # Create folder for debug screenshots if they dont exist yet
-    for dir_name in ["log", "log/stats", "log/screenshots", "log/screenshots/info", "log/screenshots/items", "log/screenshots/pickit", "log/screenshots/generated"]:
+    for dir_name in ["log", "log/stats", "log/screenshots", "log/screenshot s/info", "log/screenshots/items", "log/screenshots/pickit", "log/screenshots/generated"]:
         os.makedirs(dir_name, exist_ok=True)
 
     controllers = Controllers(
