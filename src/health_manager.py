@@ -16,6 +16,7 @@ from random import uniform
 
 pause_state = True
 panel_check_paused = False
+MERC_ICON_CHECK_INTERVAL = 1 / 4
 MERC_ICON_MISSES_BEFORE_DEAD = 5
 
 def get_pause_state():
@@ -98,6 +99,7 @@ class HealthManager:
         self._did_chicken = False
         self._chicken_in_progress = False
         self._merc_icon_misses = 0
+        next_merc_icon_check = time.perf_counter()
         start = time.time()
 
         lp_hp_potion_delay = 10.24 
@@ -116,17 +118,20 @@ class HealthManager:
                 continue
             if is_visible(ScreenObjects.InGame, img):
                 if Config().char["use_merc"]:
-                    if is_visible(ScreenObjects.MercIcon, img):
-                        self._merc_icon_misses = 0
-                    else:
-                        self._merc_icon_misses += 1
-                        if self._merc_icon_misses >= MERC_ICON_MISSES_BEFORE_DEAD:
-                            Logger.warning(
-                                f"Mercenary icon missing for {self._merc_icon_misses} consecutive checks. "
-                                "Leaving the current game."
-                            )
-                            self._do_chicken(img)
-                            continue
+                    if fn_start >= next_merc_icon_check:
+                        while next_merc_icon_check <= fn_start:
+                            next_merc_icon_check += MERC_ICON_CHECK_INTERVAL
+                        if is_visible(ScreenObjects.MercIcon, img):
+                            self._merc_icon_misses = 0
+                        else:
+                            self._merc_icon_misses += 1
+                            if self._merc_icon_misses >= MERC_ICON_MISSES_BEFORE_DEAD:
+                                Logger.warning(
+                                    f"Mercenary icon missing for {self._merc_icon_misses} consecutive checks. "
+                                    "Leaving the current game."
+                                )
+                                self._do_chicken(img)
+                                continue
                 else:
                     self._merc_icon_misses = 0
 

@@ -38,7 +38,7 @@ def start_bot(controllers: Controllers):
 
 def wait_and_start_bot(controllers: Controllers):
     try:
-        while not is_bot_start_time_allowed(datetime.now().time()):
+        while not is_bot_start_time_allowed(datetime.now()):
             time.sleep(60)
         start_bot(controllers)
     finally:
@@ -64,7 +64,7 @@ def start_or_pause_bot(controllers: Controllers):
         screen.stop_detecting_window()
     else:
         now = datetime.now()
-        if not is_bot_start_time_allowed(now.time()):
+        if not is_bot_start_time_allowed(now):
             report_start_time_restriction(now)
             schedule_bot_start(controllers)
             return
@@ -89,7 +89,8 @@ def on_exit():
 
 def report_start_time_restriction(now: datetime):
     print(
-        "\nBotty can only be started between 7:00 AM and 11:00 PM local time. "
+        "\nBotty's start window opens at a random time between 7:00 and 7:30 AM "
+        "and closes at a random time between 11:00 and 11:30 PM local time. "
         f"Current local time: {now.strftime('%I:%M %p')}. "
         "Botty will start automatically when the window opens.\n"
     )

@@ -1,23 +1,56 @@
-from datetime import datetime, time
+from datetime import date, datetime, time
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 
-from utils.start_time import is_bot_start_time_allowed
+import utils.start_time as start_time_module
 
 
 @pytest.mark.parametrize(
     "current_time, expected",
     [
-        (time(6, 59, 59), False),
-        (time(7, 0), True),
-        (time(22, 59, 59), True),
-        (time(23, 0), False),
+        (datetime(2026, 11, 13, 6, 59, 59), False),
+        (datetime(2026, 11, 13, 7, 0), True),
+        (datetime(2026, 11, 13, 22, 59, 59), True),
+        (datetime(2026, 11, 13, 23, 0), False),
     ],
 )
-def test_bot_start_time_window(current_time: time, expected: bool):
-    assert is_bot_start_time_allowed(current_time) is expected
+def test_bot_start_time_window(monkeypatch, current_time: datetime, expected: bool):
+    monkeypatch.setattr(start_time_module, "_daily_windows", {})
+    monkeypatch.setattr(
+        start_time_module.random,
+        "randint",
+        Mock(side_effect=(7 * 60, 23 * 60)),
+    )
+
+    assert start_time_module.is_bot_start_time_allowed(current_time) is expected
+
+
+def test_daily_start_window_is_randomized_once_within_requested_ranges(monkeypatch):
+    monkeypatch.setattr(start_time_module, "_daily_windows", {})
+    randint = Mock(side_effect=(7 * 60 + 17, 23 * 60 + 12))
+    monkeypatch.setattr(start_time_module.random, "randint", randint)
+    current_date = date(2026, 11, 13)
+
+    expected_window = (time(7, 17), time(23, 12))
+    assert start_time_module.get_bot_start_window(current_date) == expected_window
+    assert start_time_module.get_bot_start_window(current_date) == expected_window
+    randint.assert_has_calls((call(7 * 60, 7 * 60 + 30), call(23 * 60, 23 * 60 + 30)))
+    assert randint.call_count == 2
+
+
+def test_start_window_includes_latest_open_and_excludes_latest_close(monkeypatch):
+    monkeypatch.setattr(start_time_module, "_daily_windows", {})
+    monkeypatch.setattr(
+        start_time_module.random,
+        "randint",
+        Mock(side_effect=(7 * 60 + 30, 23 * 60 + 30)),
+    )
+
+    assert start_time_module.is_bot_start_time_allowed(datetime(2026, 11, 13, 7, 30))
+    assert start_time_module.is_bot_start_time_allowed(datetime(2026, 11, 13, 23, 29))
+    assert not start_time_module.is_bot_start_time_allowed(datetime(2026, 11, 13, 23, 30))
 
 
 @pytest.mark.parametrize("initially_paused", [False, True])
@@ -25,9 +58,9 @@ def test_bot_waits_until_start_window_opens_after_game(monkeypatch, capsys, init
     import bot as bot_module
 
     times = iter((
-        datetime(2026, 11, 13, 23, 0),
+        datetime(2026, 11, 13, 23, 30),
         datetime(2026, 11, 14, 6, 59),
-        datetime(2026, 11, 14, 7, 0),
+        datetime(2026, 11, 14, 7, 30),
     ))
     config = SimpleNamespace(
         general={
@@ -113,8 +146,8 @@ def test_scheduled_f11_starts_bot_when_window_opens(monkeypatch):
     import main as main_module
 
     times = iter((
-        datetime(2026, 11, 13, 23, 0),
-        datetime(2026, 11, 14, 7, 0),
+        datetime(2026, 11, 13, 23, 30),
+        datetime(2026, 11, 14, 7, 30),
     ))
     monkeypatch.setattr(main_module, "datetime", SimpleNamespace(now=lambda: next(times)))
     sleep = Mock()

@@ -52,13 +52,15 @@ def test_health_monitor_chickens_when_merc_is_dead(
     )
     monkeypatch.setattr(health_manager.meters, "get_health", lambda _: 1)
     monkeypatch.setattr(health_manager.meters, "get_mana", lambda _: 1)
-    monkeypatch.setattr(health_manager.time, "perf_counter", Mock(return_value=0))
+    clock = [0.0]
+    monkeypatch.setattr(health_manager.time, "perf_counter", lambda: clock[0])
 
     checks = 0
 
     def stop_after_checks(_):
         nonlocal checks
         checks += 1
+        clock[0] += 0.3
         if checks >= checks_before_stop:
             manager._do_monitor = False
 
@@ -103,13 +105,15 @@ def test_health_monitor_resets_merc_misses_when_icon_returns(monkeypatch):
     )
     monkeypatch.setattr(health_manager.meters, "get_health", lambda _: 1)
     monkeypatch.setattr(health_manager.meters, "get_mana", lambda _: 1)
-    monkeypatch.setattr(health_manager.time, "perf_counter", Mock(return_value=0))
+    clock = [0.0]
+    monkeypatch.setattr(health_manager.time, "perf_counter", lambda: clock[0])
 
     checks = 0
 
     def stop_after_checks(_):
         nonlocal checks
         checks += 1
+        clock[0] += 0.3
         if checks == 6:
             manager._do_monitor = False
 
@@ -120,6 +124,54 @@ def test_health_monitor_resets_merc_misses_when_icon_returns(monkeypatch):
     manager.start_monitor()
 
     chicken.assert_not_called()
+
+
+def test_health_monitor_checks_merc_icon_four_times_per_second(monkeypatch):
+    manager = health_manager.HealthManager()
+    image = object()
+    config = SimpleNamespace(
+        char={
+            "use_merc": True,
+            "take_rejuv_potion_health": 0,
+            "take_rejuv_potion_mana": 0,
+            "chicken": 0,
+            "take_health_potion": 0,
+            "take_mana_potion": 0,
+            "heal_rejuv_merc": 0,
+            "merc_chicken": 0,
+            "heal_merc": 0,
+        }
+    )
+    monkeypatch.setattr(health_manager, "Config", lambda: config)
+    monkeypatch.setattr(health_manager, "get_pause_state", lambda: False)
+    monkeypatch.setattr(health_manager, "grab", lambda: image)
+    merc_checks = 0
+
+    def is_visible(screen_object, _):
+        nonlocal merc_checks
+        if screen_object is health_manager.ScreenObjects.InGame:
+            return True
+        if screen_object is health_manager.ScreenObjects.MercIcon:
+            merc_checks += 1
+            return True
+        return False
+
+    monkeypatch.setattr(health_manager, "is_visible", is_visible)
+    monkeypatch.setattr(health_manager.meters, "get_health", lambda _: 1)
+    monkeypatch.setattr(health_manager.meters, "get_mana", lambda _: 1)
+    clock = [0.0]
+    monkeypatch.setattr(health_manager.time, "perf_counter", lambda: clock[0])
+
+    def advance_frame(_):
+        clock[0] += 0.125
+        if clock[0] >= 1:
+            manager._do_monitor = False
+
+    monkeypatch.setattr(health_manager, "wait", advance_frame)
+
+    manager.start_monitor()
+
+    assert merc_checks == 4
 
 
 def test_health_monitor_discards_frame_if_exit_begins_during_capture(monkeypatch):

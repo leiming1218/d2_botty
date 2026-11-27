@@ -46,6 +46,8 @@ from town import TownManager, A1, A2, A3, A4, A5, town_manager
 from messages import Messenger
 from threading import Lock
 
+MIN_HEALTH_BEFORE_RUN = 0.75
+
 class Bot:
 
     def __init__(self, game_stats: GameStats):
@@ -351,6 +353,30 @@ class Bot:
         self.trigger_or_stop("end_game", failed=True)
         return True
 
+    def _heal_player_before_run(self) -> bool:
+        health_percentage = meters.get_health(grab())
+        if health_percentage >= MIN_HEALTH_BEFORE_RUN:
+            return True
+
+        Logger.info(
+            f"Player HP is {health_percentage * 100:.1f}%. Talking to the town healer before starting the run."
+        )
+        self._curr_loc = self._town_manager.heal(self._curr_loc)
+        if not self._curr_loc:
+            Logger.error("Could not reach the town healer. Skipping run start.")
+            return False
+        if not view.return_to_play():
+            Logger.error("Could not close the healer dialogue. Skipping run start.")
+            return False
+        health_after_heal = meters.get_health(grab())
+        minimum_safe_health = max(MIN_HEALTH_BEFORE_RUN, Config().char["chicken"])
+        if health_after_heal <= minimum_safe_health:
+            Logger.error(
+                f"Town healer left player HP at {health_after_heal * 100:.1f}%. Skipping run start."
+            )
+            return False
+        return True
+
     def on_maintenance(self):
         # Pause health manager if not already paused
         set_pause_state(True)
@@ -497,6 +523,8 @@ class Bot:
         self._previous_run_failed = False
         for key in self._do_runs:
             if self._do_runs[key]:
+                if not self._heal_player_before_run():
+                    return self.trigger_or_stop("end_game", failed=True)
                 self.trigger_or_stop(key)
                 started_run = True
                 break
@@ -538,18 +566,18 @@ class Bot:
             self.shuffle_runs()
 
         now = datetime.now()
-        if not is_bot_start_time_allowed(now.time()):
+        if not is_bot_start_time_allowed(now):
             message = (
                 "Bot paused after this game: the local time "
-                f"({now.strftime('%I:%M %p')}) is outside the 7:00 AM to 11:00 PM start window. "
-                "It will resume at 7:00 AM."
+                f"({now.strftime('%I:%M %p')}) is outside today's start window. "
+                "It will resume when the next start window opens."
             )
             Logger.info(message)
             print(message, flush=True)
             restore_d2r_window_visibility()
             if not self._pausing:
                 self.toggle_pause()
-            while not self._stopping and not is_bot_start_time_allowed(datetime.now().time()):
+            while not self._stopping and not is_bot_start_time_allowed(datetime.now()):
                 time.sleep(60)
             if self._stopping:
                 return
