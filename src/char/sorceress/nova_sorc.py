@@ -59,13 +59,18 @@ class NovaSorc(Sorceress):
             self._pather.traverse_nodes_fixed([(875, 20)], self)
             if use_static:
                 self._cast_static(0.6)
-            self._nova(atk_len)
+            self._nova(atk_len/2)
 
         def clear_outside():
             self._pather.traverse_nodes_fixed([(430, 642)], self)
-            self._nova(atk_len)
+            self._nova(atk_len/2)
 
         clear_inside(True)
+        clear_outside()
+        clear_inside(False)
+        clear_outside()
+
+        clear_inside(False)
         clear_outside()
         clear_inside(False)
         clear_outside()
