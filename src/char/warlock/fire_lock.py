@@ -30,7 +30,7 @@ class FireLock(Warlock):
 
     def _cast_apocalypse(self, cast_pos_abs: tuple[float, float]):
         if not self._skill_hotkeys["apocalypse"]:
-            raise ValueError("You did not set a hotkey for apocalypse!")
+            return
         keyboard.send(self._skill_hotkeys["apocalypse"])
         cast_pos_monitor = convert_abs_to_monitor(cast_pos_abs)
         mouse.move(*cast_pos_monitor)
@@ -48,9 +48,6 @@ class FireLock(Warlock):
         wait(self._cast_duration-0.06)
         
     def _cast_flame_wave(self, cast_pos_abs: tuple[float, float]):
-        if not self._skill_hotkeys["flame_wave"]:
-            raise ValueError("You did not set a hotkey for flame wave!")
-        keyboard.send(self._skill_hotkeys["flame_wave"])
         cast_pos_monitor = convert_abs_to_monitor(cast_pos_abs)
         mouse.move(*cast_pos_monitor)
         
@@ -61,9 +58,9 @@ class FireLock(Warlock):
             now = time.time()
         self._last_flame_wave_cast = now
 
-        mouse.press(button="right")
+        mouse.press(button="left")
         wait(0.06, 0.08)
-        mouse.release(button="right")
+        mouse.release(button="left")
         wait(self._cast_duration-0.06)
 
     def _cast_ring_of_fire(self):
